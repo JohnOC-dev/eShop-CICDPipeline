@@ -1,4 +1,4 @@
-name: eShop Pull Request Validation
+name: PR Validation Workflow
 
 on:
   pull_request:
@@ -7,23 +7,30 @@ on:
       - 'src/ClientApp/**'
       - 'tests/ClientApp.UnitTests/**'
       - '.github/workflows/pr-validation-maui.yml'
+      - 'docs/**'
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches:
       - main
+      - develop
     paths-ignore:
       - '**.md'
       - 'src/ClientApp/**'
       - 'tests/ClientApp.UnitTests/**'
       - '.github/workflows/pr-validation-maui.yml'
+      - 'docs/**'
 
-jobs:  
-  test:
-    runs-on: ubuntu-latest    
-    steps:
-      - uses: actions/checkout@v4
-      - name: Setup .NET (global.json)
-        uses: actions/setup-dotnet@v3
-      - name: Build 
-        run: dotnet build eShop.Web.slnf
-      - name: Test
-        run: dotnet test eShop.Web.slnf
+env:
+  DOTNET_VERSION: '9.0.x'
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_NOLOGO: true
+  SOLUTION_FILE: 'eShop.Web.slnf'
+  ASPNETCORE_ENVIRONMENT: 'Testing'
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+  checks: write
+  actions: read
