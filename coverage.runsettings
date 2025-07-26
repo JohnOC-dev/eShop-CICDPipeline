@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat code coverage" uri="datacollector://Microsoft/CodeCoverage/2.0" assemblyQualifiedName="Microsoft.VisualStudio.Coverage.DynamicCoverageDataCollector, Microsoft.VisualStudio.TraceCollector, Version=11.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
+        <Configuration>
+          <Format>cobertura</Format>
+          <Include>[*]*</Include>
+          <Exclude>
+            [*]*.Tests.*
+            [*]*Test*
+            [*]*Mock*
+            [*.Tests]*
+            [*Tests]*
+            [coverlet.*.tests?]*
+            [xunit.*]*
+            [Microsoft.*]*
+            [System.*]*
+            [Newtonsoft.*]*
+          </Exclude>
+          <ExcludeByAttribute>
+            Obsolete
+            GeneratedCodeAttribute
+            CompilerGeneratedAttribute
+            ExcludeFromCodeCoverageAttribute
+            DebuggerHiddenAttribute
+            DebuggerNonUserCodeAttribute
+          </ExcludeByAttribute>
+          <ExcludeByFile>
+            **/Migrations/**
+            **/wwwroot/**
+            **/*.Designer.cs
+            **/*.g.cs
+            **/*.g.i.cs
+            **/obj/**
+            **/bin/**
+          </ExcludeByFile>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+  <RunConfiguration>
+    <ResultsDirectory>./TestResults</ResultsDirectory>
+    <TreatTestAdapterErrorsAsWarnings>false</TreatTestAdapterErrorsAsWarnings>
+  </RunConfiguration>
+  <LoggerRunSettings>
+    <Loggers>
+      <Logger friendlyName="trx" enabled="True" />
+    </Loggers>
+  </LoggerRunSettings>
+</RunSettings>

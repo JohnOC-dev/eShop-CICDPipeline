@@ -86,7 +86,7 @@ jobs:
       - name: 🧪 Run Tests with Coverage
         run: |
           dotnet-coverage collect \
-            --settings coverage.xml \
+            --settings coverage.runsettings \
             --output coverage.cobertura.xml \
             --output-format cobertura \
             "dotnet test ${{ env.SOLUTION_FILE }} --configuration Release --no-build --logger trx --results-directory TestResults/"
