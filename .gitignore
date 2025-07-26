@@ -491,3 +491,10 @@ $RECYCLE.BIN/
 /playwright/.auth/
 /user.json
 .azure
+
+# Coverage reports
+CoverageReport/
+coverage.cobertura.xml
+TestResults/
+IntegrationTestResults/
+*.trx

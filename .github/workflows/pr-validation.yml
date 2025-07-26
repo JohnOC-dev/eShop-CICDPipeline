@@ -77,3 +77,95 @@ jobs:
             /p:TreatWarningsAsErrors=true \
             /p:WarningsAsErrors="" \
             /p:RunAnalyzersDuringBuild=true
+
+      - name: 🛠️ Install Coverage Tools
+        run: |
+          dotnet tool install --global dotnet-coverage
+          dotnet tool install --global dotnet-reportgenerator-globaltool
+
+      - name: 🧪 Run Tests with Coverage
+        run: |
+          dotnet-coverage collect \
+            --settings coverage.xml \
+            --output coverage.cobertura.xml \
+            --output-format cobertura \
+            "dotnet test ${{ env.SOLUTION_FILE }} --configuration Release --no-build --logger trx --results-directory TestResults/"
+
+      - name: 📈 Generate Coverage Report
+        run: |
+          reportgenerator \
+            -reports:coverage.cobertura.xml \
+            -targetdir:CoverageReport \
+            -reporttypes:"Html;Badges;TextSummary" \
+            -verbosity:Warning
+
+      - name: 📊 Extract Coverage Metrics
+        id: coverage
+        run: |
+          COVERAGE=$(grep -oP 'Line coverage: \K[0-9.]+(?=%)' CoverageReport/Summary.txt || echo "0")
+          echo "percentage=$COVERAGE" >> $GITHUB_OUTPUT
+          echo "Coverage: $COVERAGE%"
+
+      - name: 🚪 Quality Gate Check
+        id: quality-check
+        run: |
+          COVERAGE=${{ steps.coverage.outputs.percentage }}
+          MIN_COVERAGE=70
+          
+          echo "Checking quality gates..."
+          echo "- Code Coverage: $COVERAGE% (minimum: $MIN_COVERAGE%)"
+          
+          if (( $(echo "$COVERAGE >= $MIN_COVERAGE" | bc -l) )); then
+            echo "✅ Quality gate PASSED"
+            echo "passed=true" >> $GITHUB_OUTPUT
+          else
+            echo "❌ Quality gate FAILED - Coverage too low"
+            echo "passed=false" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+
+      - name: 📤 Upload Coverage Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: CoverageReport/
+          retention-days: 30
+
+      - name: 📤 Upload Test Results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: TestResults/
+          retention-days: 30
+
+      - name: 💬 Comment Coverage Results
+        uses: actions/github-script@v7
+        if: github.event_name == 'pull_request'
+        with:
+          script: |
+            const coverage = '${{ steps.coverage.outputs.percentage }}';
+            const qualityGate = '${{ steps.quality-check.outputs.passed }}';
+            const status = qualityGate === 'true' ? '✅ PASSED' : '❌ FAILED';
+            
+            const comment = `## 📊 Code Quality Report
+            
+            | Metric | Value | Status |
+            |--------|--------|--------|
+            | Code Coverage | ${coverage}% | ${coverage >= 70 ? '✅' : '❌'} |
+            | Quality Gate | ${status} | ${qualityGate === 'true' ? '✅' : '❌'} |
+            
+            ${qualityGate === 'true' ? 
+              '🎉 All quality checks passed! Your code meets our standards.' : 
+              '⚠️ Quality gate failed. Please improve code coverage before merging.'}
+            
+            📈 [View detailed coverage report](../actions/runs/${{ github.run_id }})
+            `;
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
