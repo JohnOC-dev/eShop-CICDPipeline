@@ -494,7 +494,7 @@ $RECYCLE.BIN/
 
 # Coverage reports
 CoverageReport/
-coverage.cobertura.xml
+!coverage.cobertura.xml
 TestResults/
 IntegrationTestResults/
 *.trx
