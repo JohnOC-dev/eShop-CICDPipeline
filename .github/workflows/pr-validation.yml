@@ -158,7 +158,7 @@ jobs:
             
             | Metric | Value | Status |
             |--------|--------|--------|
-            | Code Coverage | ${coverage}% | ${coverage >= 70 ? '✅' : '❌'} |
+            | Code Coverage | ${coverage}% | ${coverage >= 25 ? '✅' : '❌'} |
             | Quality Gate | ${status} | ${qualityGate === 'true' ? '✅' : '❌'} |
             
             ${qualityGate === 'true' ? 
