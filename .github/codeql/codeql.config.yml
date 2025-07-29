@@ -1,0 +1,19 @@
+name: "CodeQL Configuration"
+
+queries:
+  - uses: security-and-quality
+  - uses: security-experimental
+
+paths-ignore:
+  - "**/bin/**"
+  - "**/obj/**"
+  - "**/wwwroot/lib/**"
+  - "**/*.min.js"
+  - "**/*.min.css"
+
+paths:
+  - "src/**"
+
+query-filters:
+  - exclude:
+      id: cs/web/debug-binary
