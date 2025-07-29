@@ -94,31 +94,15 @@ jobs:
             --settings coverage.runsettings \
             --verbosity normal
 
-          echo "=== Contents of TestResults directory ==="
-          find TestResults -type f -name "*.xml" | head -10
-          echo "=== Looking for any coverage files ==="
-          find . -name "*coverage*" -type f | head -10
-
       - name: 📈 Generate Coverage Report
         run: |
-            # The coverage file is typically in TestResults/{guid}/coverage.cobertura.xml
-            COVERAGE_FILES=$(find TestResults -name "coverage.cobertura.xml" -type f)
-    
-            if [ -z "$COVERAGE_FILES" ]; then
-              echo "❌ No coverage.cobertura.xml files found in TestResults"
-              echo "Available files in TestResults:"
-              find TestResults -type f | head -20
-              exit 1
-            fi
-    
-            echo "✅ Found coverage files:"
-            echo "$COVERAGE_FILES"
+          find TestResults -name "*.cobertura.xml" -type f
 
-            reportgenerator \
-              -reports:"TestResults/**/coverage.cobertura.xml" \
-              -targetdir:CoverageReport \
-              -reporttypes:"Html;Badges;TextSummary" \
-              -verbosity:Warning
+          reportgenerator \
+            -reports:"TestResults/**/*.cobertura.xml" \
+            -targetdir:CoverageReport \
+            -reporttypes:"Html;Badges;TextSummary" \
+            -verbosity:Warning
 
       - name: 📊 Extract Coverage Metrics
         id: coverage
