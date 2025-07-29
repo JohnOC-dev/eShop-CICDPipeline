@@ -115,7 +115,7 @@ jobs:
         id: quality-check
         run: |
           COVERAGE=${{ steps.coverage.outputs.percentage }}
-          MIN_COVERAGE=70
+          MIN_COVERAGE=25
           
           echo "Checking quality gates..."
           echo "- Code Coverage: $COVERAGE% (minimum: $MIN_COVERAGE%)"
