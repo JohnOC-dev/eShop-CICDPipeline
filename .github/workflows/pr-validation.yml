@@ -1,4 +1,4 @@
-name: eShop Pull Request Validation
+name: PR Validation Workflow
 
 on:
   pull_request:
@@ -7,23 +7,170 @@ on:
       - 'src/ClientApp/**'
       - 'tests/ClientApp.UnitTests/**'
       - '.github/workflows/pr-validation-maui.yml'
+      - 'docs/**'
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches:
       - main
+      - develop
     paths-ignore:
       - '**.md'
       - 'src/ClientApp/**'
       - 'tests/ClientApp.UnitTests/**'
       - '.github/workflows/pr-validation-maui.yml'
+      - 'docs/**'
 
-jobs:  
-  test:
-    runs-on: ubuntu-latest    
+env:
+  DOTNET_VERSION: '9.0.200'
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_NOLOGO: true
+  SOLUTION_FILE: 'eShop.Web.slnf'
+  ASPNETCORE_ENVIRONMENT: 'Testing'
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: write
+  checks: write
+  actions: read
+
+jobs:
+  code-quality:
+    name: 📊 Code Quality Analysis
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.draft == false
+    
+    outputs:
+      quality-gate: ${{ steps.quality-check.outputs.passed }}
+      coverage: ${{ steps.coverage.outputs.percentage }}
+    
     steps:
-      - uses: actions/checkout@v4
-      - name: Setup .NET (global.json)
-        uses: actions/setup-dotnet@v3
-      - name: Build 
-        run: dotnet build eShop.Web.slnf
-      - name: Test
-        run: dotnet test eShop.Web.slnf
+      - name: 🔄 Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: ⚙️ Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+          dotnet-quality: 'preview'
+
+      - name: 📦 Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/*.props') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: 🔧 Restore Dependencies
+        run: dotnet restore ${{ env.SOLUTION_FILE }}
+
+      - name: 🏗️ Build Solution
+        run: |
+          dotnet build ${{ env.SOLUTION_FILE }} \
+            --configuration Release \
+            --no-restore \
+            --verbosity minimal \
+            /p:TreatWarningsAsErrors=true \
+            /p:WarningsAsErrors="" \
+            /p:RunAnalyzersDuringBuild=true
+
+      - name: 🛠️ Install Coverage Tools
+        run: |
+          dotnet tool install --global dotnet-coverage
+          dotnet tool install --global dotnet-reportgenerator-globaltool
+
+      - name: 🧪 Run Tests with Coverage
+        run: |
+          dotnet test ${{ env.SOLUTION_FILE }} \
+            --configuration Release \
+            --no-build \
+            --logger trx \
+            --results-directory TestResults/ \
+            --collect:"XPlat Code Coverage" \
+            --settings coverage.runsettings \
+            --verbosity normal
+
+      - name: 📈 Generate Coverage Report
+        run: |
+          find TestResults -name "*.cobertura.xml" -type f
+
+          reportgenerator \
+            -reports:"TestResults/**/*.cobertura.xml" \
+            -targetdir:CoverageReport \
+            -reporttypes:"Html;Badges;TextSummary" \
+            -verbosity:Warning
+
+      - name: 📊 Extract Coverage Metrics
+        id: coverage
+        run: |
+          COVERAGE=$(grep -oP 'Line coverage: \K[0-9.]+(?=%)' CoverageReport/Summary.txt || echo "0")
+          echo "percentage=$COVERAGE" >> $GITHUB_OUTPUT
+          echo "Coverage: $COVERAGE%"
+
+      - name: 🚪 Quality Gate Check
+        id: quality-check
+        run: |
+          COVERAGE=${{ steps.coverage.outputs.percentage }}
+          MIN_COVERAGE=25
+          
+          echo "Checking quality gates..."
+          echo "- Code Coverage: $COVERAGE% (minimum: $MIN_COVERAGE%)"
+          
+          if (( $(echo "$COVERAGE >= $MIN_COVERAGE" | bc -l) )); then
+            echo "✅ Quality gate PASSED"
+            echo "passed=true" >> $GITHUB_OUTPUT
+          else
+            echo "❌ Quality gate FAILED - Coverage too low"
+            echo "passed=false" >> $GITHUB_OUTPUT
+            exit 1
+          fi
+
+      - name: 📤 Upload Coverage Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: CoverageReport/
+          retention-days: 30
+
+      - name: 📤 Upload Test Results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: TestResults/
+          retention-days: 30
+
+      - name: 💬 Comment Coverage Results
+        uses: actions/github-script@v7
+        if: github.event_name == 'pull_request'
+        with:
+          script: |
+            const coverage = '${{ steps.coverage.outputs.percentage }}';
+            const qualityGate = '${{ steps.quality-check.outputs.passed }}';
+            const status = qualityGate === 'true' ? '✅ PASSED' : '❌ FAILED';
+            
+            const comment = `## 📊 Code Quality Report
+            
+            | Metric | Value | Status |
+            |--------|--------|--------|
+            | Code Coverage | ${coverage}% | ${coverage >= 25 ? '✅' : '❌'} |
+            | Quality Gate | ${status} | ${qualityGate === 'true' ? '✅' : '❌'} |
+            
+            ${qualityGate === 'true' ? 
+              '🎉 All quality checks passed! Your code meets our standards.' : 
+              '⚠️ Quality gate failed. Please improve code coverage before merging.'}
+            
+            📈 [View detailed coverage report](../actions/runs/${{ github.run_id }})
+            `;
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment
+            });
