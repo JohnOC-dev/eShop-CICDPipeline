@@ -195,7 +195,7 @@ jobs:
         uses: github/codeql-action/init@v3
         with:
           languages: csharp
-          config-file: ./.github/codeql/codeql-config.yml
+          config-file: ./.github/codeql/codeql.config.yml
 
       - name: 🔧 Restore Dependencies
         run: dotnet restore ${{ env.SOLUTION_FILE }}
