@@ -174,3 +174,41 @@ jobs:
               repo: context.repo.repo,
               body: comment
             });
+
+  dependency-scan:
+    name: 🔍 Dependency Vulnerability Scan
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.draft == false
+    
+    steps:
+      - name: 🔄 Checkout Code
+        uses: actions/checkout@v4
+
+      - name: ⚙️ Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: 🔧 Restore Dependencies
+        run: dotnet restore ${{ env.SOLUTION_FILE }}
+          
+      - name: 🔍 Scan for Vulnerable Dependencies
+        run: |
+          echo "Scanning for vulnerable dependencies..."
+          dotnet list package --vulnerable --include-transitive | tee vulnerability-report.txt
+          
+          if grep -q "has the following vulnerable packages" vulnerability-report.txt; then
+            echo "⚠️ Vulnerable dependencies found!"
+            cat vulnerability-report.txt
+            exit 1
+          else
+            echo "✅ No vulnerable dependencies found"
+          fi
+
+      - name: 📤 Upload Dependency Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-scan-report
+          path: vulnerability-report.txt
+          retention-days: 30

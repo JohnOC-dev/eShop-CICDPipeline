@@ -498,4 +498,4 @@ CoverageReport/
 TestResults/
 IntegrationTestResults/
 *.trx
-!coverage.xml
+coverage.xml
