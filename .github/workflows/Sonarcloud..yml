@@ -76,3 +76,4 @@ jobs:
           find TestResults -name "*.cobertura.xml" -exec cp {} coverage.xml \;
           
           ./.sonar/scanner/dotnet-sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
+          
