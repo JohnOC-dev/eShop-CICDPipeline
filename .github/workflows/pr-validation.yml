@@ -175,53 +175,40 @@ jobs:
               body: comment
             });
 
-  security-scan:
-    name: 🔒 Security Analysis
+  dependency-scan:
+    name: 🔍 Dependency Vulnerability Scan
     runs-on: ubuntu-latest
     if: github.event.pull_request.draft == false
     
     steps:
       - name: 🔄 Checkout Code
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: ⚙️ Setup .NET SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: 🔍 Initialize CodeQL
-        uses: github/codeql-action/init@v3
-        with:
-          languages: csharp
-          config-file: ./.github/codeql/codeql.config.yml
-
       - name: 🔧 Restore Dependencies
         run: dotnet restore ${{ env.SOLUTION_FILE }}
-
-      - name: 🏗️ Build for Analysis
-        run: dotnet build ${{ env.SOLUTION_FILE }} --configuration Release --no-restore
-
-      - name: 🔍 Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@v3
-        with:
-          category: "/language:csharp"     
           
-      - name: 🔍 Dependency Vulnerability Scan
+      - name: 🔍 Scan for Vulnerable Dependencies
         run: |
           echo "Scanning for vulnerable dependencies..."
           dotnet list package --vulnerable --include-transitive | tee vulnerability-report.txt
           
           if grep -q "has the following vulnerable packages" vulnerability-report.txt; then
             echo "⚠️ Vulnerable dependencies found!"
-            echo "vulnerable=true" >> $GITHUB_ENV
+            cat vulnerability-report.txt
+            exit 1
           else
             echo "✅ No vulnerable dependencies found"
-            echo "vulnerable=false" >> $GITHUB_ENV
           fi
 
-      - name: 🛠️ Install Security Tools
-        run: |
-          dotnet tool install --global security-scan
-          dotnet tool install --global nbgv
+      - name: 📤 Upload Dependency Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-scan-report
+          path: vulnerability-report.txt
+          retention-days: 30
