@@ -1,6 +1,5 @@
 name: 🚀 Main CI Pipeline - Build, Test & Deploy
-# Main CI pipeline - triggered on main/develop branches
-# Builds Docker images and deploys to DEV environment
+
 on:
   push:
     branches:
@@ -155,45 +154,36 @@ jobs:
       - name: 📝 Create Dockerfile
         run: |
           cat > Dockerfile << 'EOF'
-          # Multi-stage build for optimized production image
+          
           FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
           WORKDIR /src
           
-          # Copy solution and project files
           COPY *.sln ./
           COPY *.slnf ./
           COPY Directory.*.props ./
           COPY src/ ./src/
           COPY tests/ ./tests/
           
-          # Restore dependencies
           RUN dotnet restore eShop.Web.slnf
           
-          # Build application
           RUN dotnet build eShop.Web.slnf -c Release --no-restore
           
-          # Publish application
           RUN dotnet publish src/eShop.AppHost/eShop.AppHost.csproj \
               -c Release \
               --no-build \
               -o /app/publish \
               --no-restore
           
-          # Runtime stage
           FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
           WORKDIR /app
           
-          # Install curl for health checks
           RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
           
-          # Copy published application
           COPY --from=build /app/publish .
           
-          # Create non-root user for security
           RUN adduser --disabled-password --gecos '' appuser && chown -R appuser /app
           USER appuser
           
-          # Health check
           HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
             CMD curl -f http://localhost:8080/health || exit 1
           
