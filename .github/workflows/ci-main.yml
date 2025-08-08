@@ -231,19 +231,27 @@ jobs:
         uses: actions/checkout@v4
       - name: 🚀 Deploy Docker Image
         id: deploy
-        run: |
-          echo "🚀 Deploying your actual Docker image to Fly.io..."
-          
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |          
           curl -L https://fly.io/install.sh | sh
           export PATH="/home/runner/.fly/bin:$PATH"
+          
+          flyctl version
+          
+          echo "🔐 Authenticating with Fly.io..."
+          flyctl auth token --access-token "$FLY_API_TOKEN"
+          
+          flyctl auth whoami
           
           IMAGE_TAG="${{ needs.docker-build.outputs.image-tag }}"
           echo "📦 Deploying Docker image: $IMAGE_TAG"
           
-          echo "${{ secrets.FLY_API_TOKEN }}" | flyctl auth token
+          APP_NAME="eshop-dev-$(echo ${{ github.run_number }} | tr '[:upper:]' '[:lower:]')"
+          echo "📱 App name: $APP_NAME"
           
           cat > fly.toml << EOF
-          app = "eshop-dev-${{ github.run_number }}"
+          app = "$APP_NAME"
           primary_region = "iad"
           
           [build]
@@ -253,37 +261,31 @@ jobs:
             ASPNETCORE_ENVIRONMENT = "Development"
             ASPNETCORE_URLS = "http://*:8080"
           
-          [[services]]
-            protocol = "tcp"
+          [http_service]
             internal_port = 8080
+            force_https = true
+            auto_stop_machines = true
+            auto_start_machines = true
+            min_machines_running = 0
             processes = ["app"]
           
-            [[services.ports]]
-              port = 80
-              handlers = ["http"]
-              force_https = true
-          
-            [[services.ports]]
-              port = 443
-              handlers = ["tls", "http"]
-          
-            [services.concurrency]
-              type = "connections"
-              hard_limit = 25
-              soft_limit = 20
-          
-            [[services.tcp_checks]]
-              interval = "15s"
-              timeout = "2s"
-              grace_period = "1s"
+          [[vm]]
+            memory = '1gb'
+            cpu_kind = 'shared'
+            cpus = 1
           EOF
           
-          flyctl launch --no-deploy --copy-config --name "eshop-dev-${{ github.run_number }}"
+          echo "📋 Fly.io configuration:"
+          cat fly.toml
           
-          flyctl deploy --image "$IMAGE_TAG"
+          echo "🚀 Launching application..."
+          flyctl apps create "$APP_NAME" --org personal || echo "App may already exist"
           
-          APP_URL=$(flyctl status --json | jq -r '.Hostname' | sed 's/^/https:\/\//')
+          echo "🐳 Deploying Docker image..."
+          flyctl deploy --config fly.toml --image "$IMAGE_TAG"
+          
+          APP_URL="https://$APP_NAME.fly.dev"
           
           echo "application-url=$APP_URL" >> $GITHUB_OUTPUT
-          echo "✅ Your actual Docker image deployed successfully!"
+          echo "✅ Docker image deployed successfully!"
           echo "🌐 Application URL: $APP_URL"
