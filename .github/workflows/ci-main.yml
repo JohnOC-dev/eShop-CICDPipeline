@@ -1,5 +1,6 @@
 name: 🚀 Main CI Pipeline - Build, Test & Deploy
-
+# Main CI pipeline - triggered on main/develop branches
+# Builds Docker images and deploys to DEV environment
 on:
   push:
     branches:
@@ -153,43 +154,50 @@ jobs:
 
       - name: 📝 Create Dockerfile
         run: |
-          cat > Dockerfile << 'EOF'
-          
           FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
           WORKDIR /src
-          
+
           COPY *.sln ./
           COPY *.slnf ./
           COPY Directory.*.props ./
           COPY src/ ./src/
           COPY tests/ ./tests/
-          
+
           RUN dotnet restore eShop.Web.slnf
-          
+
           RUN dotnet build eShop.Web.slnf -c Release --no-restore
-          
-          RUN dotnet publish src/eShop.AppHost/eShop.AppHost.csproj \
-              -c Release \
-              --no-build \
-              -o /app/publish \
-              --no-restore
-          
+
+          RUN echo "=== Looking for publishable projects ===" && \
+              find src/ -name "*.csproj" | head -5 && \
+              MAIN_PROJECT=$(find src/ -name "*AppHost*.csproj" -o -name "*Web*.csproj" | head -1) && \
+              echo "Found project: $MAIN_PROJECT" && \
+              if [ -n "$MAIN_PROJECT" ]; then \
+                echo "Publishing: $MAIN_PROJECT" && \
+                dotnet publish "$MAIN_PROJECT" -c Release --no-build -o /app/publish --no-restore && \
+                echo "Publish successful! Contents:" && \
+                ls -la /app/publish/; \
+              else \
+                echo "ERROR: No AppHost or Web project found!" && \
+                echo "Available projects:" && \
+                find src/ -name "*.csproj" && \
+                exit 1; \
+              fi
+
           FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
           WORKDIR /app
-          
+
           RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
-          
+
           COPY --from=build /app/publish .
-          
+
           RUN adduser --disabled-password --gecos '' appuser && chown -R appuser /app
           USER appuser
-          
+
           HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
             CMD curl -f http://localhost:8080/health || exit 1
-          
+
           EXPOSE 8080
           ENTRYPOINT ["dotnet", "eShop.AppHost.dll"]
-          EOF
 
       - name: 🐳 Build and Push Image
         id: build
