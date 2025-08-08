@@ -214,8 +214,8 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  deploy-development:
-    name: 🚀 Deploy to Railway Development
+   deploy-development:
+    name: 🚀 Deploy Docker Image to Fly.io
     runs-on: ubuntu-latest
     needs: [build-and-test, docker-build]
     if: always() && needs.docker-build.result == 'success'
@@ -229,21 +229,61 @@ jobs:
     steps:
       - name: 🔄 Checkout Code
         uses: actions/checkout@v4
-      - name: 🚀 Deploy to Railway
+      - name: 🚀 Deploy Docker Image
         id: deploy
         run: |
-          npm install -g @railway/cli
+          echo "🚀 Deploying your actual Docker image to Fly.io..."
           
-          railway login --token "${{ secrets.RAILWAY_TOKEN }}"
+          curl -L https://fly.io/install.sh | sh
+          export PATH="/home/runner/.fly/bin:$PATH"
           
           IMAGE_TAG="${{ needs.docker-build.outputs.image-tag }}"
+          echo "📦 Deploying Docker image: $IMAGE_TAG"
           
-          echo "🚀 Deploying to Railway..."
-          echo "Image: $IMAGE_TAG"
+          echo "${{ secrets.FLY_API_TOKEN }}" | flyctl auth token
           
-          railway deploy --image "$IMAGE_TAG"
+          cat > fly.toml << EOF
+          app = "eshop-dev-${{ github.run_number }}"
+          primary_region = "iad"
           
-          RAILWAY_URL=$(railway status --json | jq -r '.url')
+          [build]
+            image = "$IMAGE_TAG"
           
-          echo "application-url=$RAILWAY_URL" >> $GITHUB_OUTPUT
-          echo "🌐 Application URL: $RAILWAY_URL"
+          [env]
+            ASPNETCORE_ENVIRONMENT = "Development"
+            ASPNETCORE_URLS = "http://*:8080"
+          
+          [[services]]
+            protocol = "tcp"
+            internal_port = 8080
+            processes = ["app"]
+          
+            [[services.ports]]
+              port = 80
+              handlers = ["http"]
+              force_https = true
+          
+            [[services.ports]]
+              port = 443
+              handlers = ["tls", "http"]
+          
+            [services.concurrency]
+              type = "connections"
+              hard_limit = 25
+              soft_limit = 20
+          
+            [[services.tcp_checks]]
+              interval = "15s"
+              timeout = "2s"
+              grace_period = "1s"
+          EOF
+          
+          flyctl launch --no-deploy --copy-config --name "eshop-dev-${{ github.run_number }}"
+          
+          flyctl deploy --image "$IMAGE_TAG"
+          
+          APP_URL=$(flyctl status --json | jq -r '.Hostname' | sed 's/^/https:\/\//')
+          
+          echo "application-url=$APP_URL" >> $GITHUB_OUTPUT
+          echo "✅ Your actual Docker image deployed successfully!"
+          echo "🌐 Application URL: $APP_URL"
