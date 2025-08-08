@@ -154,6 +154,8 @@ jobs:
 
       - name: 📝 Create Dockerfile
         run: |
+          cat > Dockerfile << 'EOF'
+
           FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
           WORKDIR /src
 
@@ -198,6 +200,7 @@ jobs:
 
           EXPOSE 8080
           ENTRYPOINT ["dotnet", "eShop.AppHost.dll"]
+          EOF
 
       - name: 🐳 Build and Push Image
         id: build
