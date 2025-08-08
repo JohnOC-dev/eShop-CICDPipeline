@@ -229,6 +229,8 @@ jobs:
     steps:
       - name: 🔄 Checkout Code
         uses: actions/checkout@v4
+      - name: 🛠️ Setup Fly.io CLI
+        uses: superfly/flyctl-actions/setup-flyctl@master
       - name: 🚀 Deploy Docker Image
         id: deploy
         env:
