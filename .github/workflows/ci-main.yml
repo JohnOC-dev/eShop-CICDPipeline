@@ -213,3 +213,55 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy-development:
+    name: 🚀 Deploy to Azure Development
+    runs-on: ubuntu-latest
+    needs: [build-and-test, docker-build]
+    if: always() && needs.docker-build.result == 'success'
+    environment:
+      name: development
+      url: ${{ steps.deploy.outputs.application-url }}
+    
+    outputs:
+      application-url: ${{ steps.deploy.outputs.application-url }}
+    
+    steps:
+      - name: 🔐 Azure Login
+        run: |
+          az login --username "${{ secrets.AZURE_USERNAME }}" --password "${{ secrets.AZURE_PASSWORD }}"
+          az extension add --name containerapp --upgrade
+      - name: 🏗️ Create Azure Resources
+        run: |
+          az group create --name "rg-eshop-devops" --location "westeurope" || true
+          az containerapp env create \
+            --name "eshop-dev-env" \
+            --resource-group "rg-eshop-devops" \
+            --location "westeurope" || true
+      - name: 🚀 Deploy Container
+        id: deploy
+        run: |
+          IMAGE_TAG="${{ needs.docker-build.outputs.image-tag }}"
+          
+          az containerapp create \
+            --name "eshop-dev" \
+            --resource-group "rg-eshop-devops" \
+            --environment "eshop-dev-env" \
+            --image "$IMAGE_TAG" \
+            --target-port 8080 \
+            --ingress external \
+            --min-replicas 1 \
+            --max-replicas 2 || \
+          az containerapp update \
+            --name "eshop-dev" \
+            --resource-group "rg-eshop-devops" \
+            --image "$IMAGE_TAG"
+          
+          APP_URL=$(az containerapp show \
+            --name "eshop-dev" \
+            --resource-group "rg-eshop-devops" \
+            --query "properties.configuration.ingress.fqdn" \
+            --output tsv)
+          
+          echo "application-url=https://$APP_URL" >> $GITHUB_OUTPUT
+          echo "🌐 Application URL: https://$APP_URL"
