@@ -236,56 +236,39 @@ jobs:
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
-          echo "🚀 Deploying your actual Docker image to Fly.io..."
-          
           flyctl version
           
           IMAGE_TAG="${{ needs.docker-build.outputs.image-tag }}"
           echo "📦 Deploying Docker image: $IMAGE_TAG"
           
-          APP_NAME="eshop-dev-${{ github.run_number }}-$(date +%s | tail -c 4)"
+          TIMESTAMP=$(date +%H%M)
+          APP_NAME="eshop-dev-${{ github.run_number }}-${TIMESTAMP}"
           echo "📱 App name: $APP_NAME"
           
           IMAGE_TAG=$(echo "${{ needs.docker-build.outputs.image-tag }}" | head -1 | tr -d '\n')
           echo "📦 Deploying Docker image: $IMAGE_TAG"
           
-          cat > fly.toml << 'FLYEOF'
-          app = "APP_NAME_PLACEHOLDER"
-          primary_region = "iad"
-
-          [build]
-            image = "IMAGE_TAG_PLACEHOLDER"
+          echo "🏗️ Creating Fly.io app..."
+          flyctl apps create "$APP_NAME" --org personal
+          
+          cat > fly.toml << EOF
+          app = '$APP_NAME'
+          primary_region = 'iad'
 
           [env]
-            ASPNETCORE_ENVIRONMENT = "Development"
-            ASPNETCORE_URLS = "http://*:8080"
+            ASPNETCORE_ENVIRONMENT = 'Development'
+            ASPNETCORE_URLS = 'http://*:8080'
 
           [http_service]
             internal_port = 8080
             force_https = true
-            auto_stop_machines = true
-            auto_start_machines = true
-            min_machines_running = 0
-            processes = ["app"]
-
-          [[vm]]
-            memory = '1gb'
-            cpu_kind = 'shared'
-            cpus = 1
-          FLYEOF
+          EOF
           
-          sed -i "s|APP_NAME_PLACEHOLDER|$APP_NAME|g" fly.toml
-          sed -i "s|IMAGE_TAG_PLACEHOLDER|$IMAGE_TAG|g" fly.toml
-          
-          echo "📋 Fly.io configuration:"
+          echo "📋 Generated fly.toml:"
           cat fly.toml
           
-          echo "🗑️ Cleaning up any existing app..."
-          flyctl apps destroy "$APP_NAME" --yes || echo "No existing app to delete"
-          
-          echo "🚀 Creating and deploying application..."
-          flyctl launch --now --copy-config --name "$APP_NAME" --image "$IMAGE_TAG" --region iad || \
-          flyctl deploy --config fly.toml --image "$IMAGE_TAG"
+          echo "🚀 Deploying Docker image..."
+          flyctl deploy --app "$APP_NAME" --image "$IMAGE_TAG"
           
           APP_URL="https://$APP_NAME.fly.dev"
           
