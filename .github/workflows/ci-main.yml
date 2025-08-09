@@ -171,7 +171,7 @@ jobs:
 
           RUN echo "=== Looking for publishable projects ===" && \
               find src/ -name "*.csproj" | head -5 && \
-              MAIN_PROJECT=$(find src/ -name "*AppHost*.csproj" -o -name "*Web*.csproj" | head -1) && \
+              MAIN_PROJECT=$(find src/ -name "*Web*.csproj" | grep -v AppHost | head -1) && \
               echo "Found project: $MAIN_PROJECT" && \
               if [ -n "$MAIN_PROJECT" ]; then \
                 echo "Publishing: $MAIN_PROJECT" && \
@@ -199,7 +199,7 @@ jobs:
             CMD curl -f http://localhost:8080/health || exit 1
 
           EXPOSE 8080
-          ENTRYPOINT ["dotnet", "eShop.AppHost.dll"]
+          ENTRYPOINT ["dotnet", "eShop.Web.dll"]
           EOF
 
       - name: 🐳 Build and Push Image
