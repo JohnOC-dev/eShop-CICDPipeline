@@ -249,7 +249,7 @@ jobs:
           echo "📦 Deploying Docker image: $IMAGE_TAG"
           
           echo "🏗️ Creating Fly.io app..."
-          flyctl apps create "$APP_NAME" --org personal
+          flyctl apps create "$APP_NAME"
           
           cat > fly.toml << EOF
           app = '$APP_NAME'
