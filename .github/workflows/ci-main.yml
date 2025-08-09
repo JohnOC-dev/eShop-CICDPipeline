@@ -237,19 +237,26 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
           flyctl version
+          flyctl auth whoami
           
-          IMAGE_TAG="${{ needs.docker-build.outputs.image-tag }}"
+          IMAGE_TAG=$(echo "${{ needs.docker-build.outputs.image-tag }}" | head -1 | tr -d '\n' | tr -d ' ')
           echo "📦 Deploying Docker image: $IMAGE_TAG"
           
-          TIMESTAMP=$(date +%H%M)
+          TIMESTAMP=$(date +%H%M%S)
           APP_NAME="eshop-dev-${{ github.run_number }}-${TIMESTAMP}"
           echo "📱 App name: $APP_NAME"
           
-          IMAGE_TAG=$(echo "${{ needs.docker-build.outputs.image-tag }}" | head -1 | tr -d '\n')
-          echo "📦 Deploying Docker image: $IMAGE_TAG"
-          
           echo "🏗️ Creating Fly.io app..."
-          flyctl apps create "$APP_NAME"
+          if ! flyctl apps create "$APP_NAME"; then
+            echo "❌ Failed to create app. Trying with explicit organization..."
+            flyctl orgs list
+            flyctl apps create "$APP_NAME" --generate-name || {
+              echo "❌ App creation failed completely"
+              exit 1
+            }
+            APP_NAME=$(flyctl apps list --json | jq -r '.[0].Name' | head -1)
+            echo "📱 Actual app name: $APP_NAME"
+          fi
           
           cat > fly.toml << EOF
           app = '$APP_NAME'
@@ -262,16 +269,26 @@ jobs:
           [http_service]
             internal_port = 8080
             force_https = true
+            auto_stop_machines = true
+            auto_start_machines = true
+            min_machines_running = 0
+
+          [[vm]]
+            memory = '1gb'
+            cpu_kind = 'shared'
+            cpus = 1
           EOF
           
           echo "📋 Generated fly.toml:"
           cat fly.toml
           
           echo "🚀 Deploying Docker image..."
-          flyctl deploy --app "$APP_NAME" --image "$IMAGE_TAG"
+          if ! flyctl deploy --app "$APP_NAME" --image "$IMAGE_TAG"; then
+            echo "❌ Deployment failed, trying alternative approach..."
+            flyctl deploy --config fly.toml --image "$IMAGE_TAG"
+          fi
           
           APP_URL="https://$APP_NAME.fly.dev"
-          
           echo "application-url=$APP_URL" >> $GITHUB_OUTPUT
-          echo "✅ Your actual Docker image deployed successfully!"
+          echo "✅ Docker image deployed successfully!"
           echo "🌐 Application URL: $APP_URL"
