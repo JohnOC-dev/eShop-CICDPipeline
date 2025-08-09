@@ -297,7 +297,14 @@ jobs:
           
           echo "🚀 Deploying Docker image..."
           if ! flyctl deploy --app "$APP_NAME" --image "$IMAGE_TAG"; then
-            echo "❌ Deployment failed, trying alternative approach..."
+            echo "❌ Deployment failed"
+            echo "📋 App logs:"
+            flyctl logs --app "$APP_NAME" || echo "Could not fetch logs"
+            
+            echo "📋 App status:"
+            flyctl status --app "$APP_NAME" || echo "Could not fetch status"
+            
+            # Try with fly.toml config
             flyctl deploy --config fly.toml --image "$IMAGE_TAG"
           fi
           
