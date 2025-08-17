@@ -237,16 +237,16 @@ jobs:
           if [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
             ENVIRONMENT="staging"
           elif [[ "${{ github.ref }}" == "refs/heads/develop" ]]; then
-            ENVIRONMENT="development"
+            ENVIRONMENT="dev"
           else
-            ENVIRONMENT="development"
+            ENVIRONMENT="dev"
           fi
           
           if [[ -n "${{ github.event.inputs.environment }}" ]]; then
             ENVIRONMENT="${{ github.event.inputs.environment }}"
           fi
           
-          APP_NAME="eshop-${ENVIRONMENT}-${{ github.repository_owner }}"
+          APP_NAME="eshop-${ENVIRONMENT}-assignment"
           echo "📱 App name: $APP_NAME"
           echo "🌍 Environment: $ENVIRONMENT"
           
