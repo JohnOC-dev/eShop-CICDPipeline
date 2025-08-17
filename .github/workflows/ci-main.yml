@@ -165,16 +165,29 @@ jobs:
           COPY --from=build /app/publish .
 
           RUN echo '#!/bin/sh' > /app/start.sh && \
+              echo 'set -e' >> /app/start.sh && \
+              echo 'echo "=== Startup Diagnostics ==="' >> /app/start.sh && \
+              echo 'echo "PWD: $(pwd)"' >> /app/start.sh && \
+              echo 'echo "USER: $(whoami)"' >> /app/start.sh && \
+              echo 'echo "ENV ASPNETCORE_URLS: $ASPNETCORE_URLS"' >> /app/start.sh && \
+              echo 'echo "ENV ASPNETCORE_ENVIRONMENT: $ASPNETCORE_ENVIRONMENT"' >> /app/start.sh && \
+              echo 'echo "=== Available Files ==="' >> /app/start.sh && \
+              echo 'ls -la /app/' >> /app/start.sh && \
               echo 'echo "=== Available DLLs ==="' >> /app/start.sh && \
-              echo 'ls -la /app/*.dll' >> /app/start.sh && \
+              echo 'find /app -name "*.dll" | head -10' >> /app/start.sh && \
               echo 'MAIN_DLL=$(find /app -maxdepth 1 -name "*.dll" | grep -v -E "(Microsoft|System|Newtonsoft|runtime)" | head -1)' >> /app/start.sh && \
               echo 'if [ -z "$MAIN_DLL" ]; then' >> /app/start.sh && \
               echo '  echo "ERROR: No main application DLL found!"' >> /app/start.sh && \
+              echo '  echo "Available DLLs:"' >> /app/start.sh && \
+              echo '  find /app -name "*.dll"' >> /app/start.sh && \
               echo '  exit 1' >> /app/start.sh && \
               echo 'fi' >> /app/start.sh && \
-              echo 'echo "Starting application: $(basename $MAIN_DLL)"' >> /app/start.sh && \
-              echo 'exec dotnet "$MAIN_DLL"' >> /app/start.sh && \
-              chmod +x /app/start.sh
+              echo 'echo "=== Starting Application ==="' >> /app/start.sh && \
+              echo 'echo "Main DLL: $MAIN_DLL"' >> /app/start.sh && \
+              echo 'echo "Starting at: $(date)"' >> /app/start.sh && \
+              echo 'exec dotnet "$MAIN_DLL" --urls "http://0.0.0.0:8080"' >> /app/start.sh && \
+              chmod +x /app/start.sh && \
+              echo "=== Startup script created ==="
 
           RUN adduser --disabled-password --gecos '' appuser && chown -R appuser /app
           USER appuser
