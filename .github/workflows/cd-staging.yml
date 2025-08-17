@@ -1,0 +1,70 @@
+name: 🎭 Staging Deployment Pipeline
+
+on:
+  push:
+    branches: [ develop ]
+  workflow_dispatch:
+    inputs:
+      skip-tests:
+        description: 'Skip staging tests'
+        required: false
+        default: false
+        type: boolean
+
+env:
+  DOTNET_VERSION: '9.0.200'
+  DOCKER_REGISTRY: 'ghcr.io'
+  IMAGE_NAME: 'eshop'
+
+permissions:
+  contents: read
+  packages: write
+  actions: read
+
+jobs:
+  build-and-deploy-staging:
+    name: 🎭 Build & Deploy to Staging
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: ${{ steps.deploy.outputs.application-url }}
+    
+    outputs:
+      staging-url: ${{ steps.deploy.outputs.application-url }}
+      image-tag: ${{ steps.meta.outputs.tags }}
+    
+    steps:
+      - name: 🔄 Checkout Code
+        uses: actions/checkout@v4
+      - name: ⚙️ Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: 🔧 Restore and Build
+        run: |
+          dotnet restore eShop.Web.slnf
+          dotnet build eShop.Web.slnf --configuration Release --no-restore
+      - name: 🧪 Run Tests
+        if: github.event.inputs.skip-tests != 'true'
+        run: |
+          dotnet test eShop.Web.slnf \
+            --configuration Release \
+            --no-build \
+            --verbosity normal
+      - name: 🐳 Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: 🔐 Login to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.DOCKER_REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: 🏷️ Extract Metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.DOCKER_REGISTRY }}/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch,prefix=staging-
+            type=sha,prefix=staging-
+      
