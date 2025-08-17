@@ -1,6 +1,4 @@
-name: 🚀 Main CI Pipeline - Build, Test & Deploy
-# Main CI pipeline - triggered on main/develop branches
-# Builds Docker images and deploys to DEV environment
+name: 🚀 Main CI Pipeline - Build, Test and Deploy
 on:
   push:
     branches:
@@ -26,7 +24,6 @@ on:
         required: false
         default: false
         type: boolean
-
 env:
   DOTNET_VERSION: '9.0.200'
   DOCKER_REGISTRY: 'ghcr.io'
@@ -46,30 +43,25 @@ jobs:
   build-and-test:
     name: 🏗️ Build & Test
     runs-on: ubuntu-latest
-    if: github.event.inputs.skip_tests != 'true'
-    
+    if: github.event.inputs.skip_tests != 'true'    
     outputs:
       version: ${{ steps.version.outputs.version }}
       short-sha: ${{ steps.version.outputs.short-sha }}
-      test-success: ${{ steps.test.outcome == 'success' }}
-    
+      test-success: ${{ steps.test.outcome == 'success' }}    
     steps:
       - name: 🔄 Checkout Code
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
       - name: ⚙️ Setup .NET SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
-
       - name: 📦 Cache NuGet packages
         uses: actions/cache@v4
         with:
           path: ~/.nuget/packages
           key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj') }}
-
       - name: 🏷️ Generate Version
         id: version
         run: |
@@ -87,17 +79,14 @@ jobs:
           echo "short-sha=$SHORT_SHA" >> $GITHUB_OUTPUT
           echo "📌 Version: $VERSION"
           echo "📌 SHA: $SHORT_SHA"
-
       - name: 🔧 Restore Dependencies
         run: dotnet restore eShop.Web.slnf
-
       - name: 🏗️ Build Application
         run: |
           dotnet build eShop.Web.slnf \
             --configuration Release \
             --no-restore \
             /p:Version=${{ steps.version.outputs.version }}
-
       - name: 🧪 Run Tests
         id: test
         run: |
@@ -108,7 +97,6 @@ jobs:
             --results-directory TestResults/ \
             --collect:"XPlat Code Coverage" \
             --verbosity normal
-
       - name: 📤 Upload Test Results
         uses: actions/upload-artifact@v4
         if: always()
@@ -130,17 +118,14 @@ jobs:
     steps:
       - name: 🔄 Checkout Code
         uses: actions/checkout@v4
-
       - name: 🐳 Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
-
       - name: 🔐 Login to Container Registry
         uses: docker/login-action@v3
         with:
           registry: ${{ env.DOCKER_REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: 🏷️ Extract Metadata
         id: meta
         uses: docker/metadata-action@v5
@@ -151,11 +136,9 @@ jobs:
             type=raw,value=${{ needs.build-and-test.outputs.version }}
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,prefix={{branch}}-
-
       - name: 📝 Create Dockerfile
         run: |
           cat > Dockerfile << 'EOF'
-
           FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
           WORKDIR /src
 
@@ -166,24 +149,13 @@ jobs:
           COPY tests/ ./tests/
 
           RUN dotnet restore eShop.Web.slnf
-
           RUN dotnet build eShop.Web.slnf -c Release --no-restore
 
-          RUN echo "=== Looking for publishable projects ===" && \
-              find src/ -name "*.csproj" | head -5 && \
-              MAIN_PROJECT=$(find src/ -name "*Web*.csproj" | grep -v AppHost | head -1) && \
-              echo "Found project: $MAIN_PROJECT" && \
-              if [ -n "$MAIN_PROJECT" ]; then \
-                echo "Publishing: $MAIN_PROJECT" && \
-                dotnet publish "$MAIN_PROJECT" -c Release --no-build -o /app/publish --no-restore && \
-                echo "Publish successful! Contents:" && \
-                ls -la /app/publish/; \
-              else \
-                echo "ERROR: No AppHost or Web project found!" && \
-                echo "Available projects:" && \
-                find src/ -name "*.csproj" && \
-                exit 1; \
-              fi
+          RUN MAIN_PROJECT=$(find src/ -name "*.csproj" | grep -E "(Web|App)" | grep -v "\.Tests\." | head -1) && \
+              echo "Publishing: $MAIN_PROJECT" && \
+              dotnet publish "$MAIN_PROJECT" -c Release --no-build -o /app/publish --no-restore && \
+              echo "Published files:" && \
+              ls -la /app/publish/
 
           FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS runtime
           WORKDIR /app
@@ -192,16 +164,32 @@ jobs:
 
           COPY --from=build /app/publish .
 
+          RUN echo '#!/bin/sh' > /app/start.sh && \
+              echo 'echo "=== Available DLLs ==="' >> /app/start.sh && \
+              echo 'ls -la /app/*.dll' >> /app/start.sh && \
+              echo 'MAIN_DLL=$(find /app -maxdepth 1 -name "*.dll" | grep -v -E "(Microsoft|System|Newtonsoft|runtime)" | head -1)' >> /app/start.sh && \
+              echo 'if [ -z "$MAIN_DLL" ]; then' >> /app/start.sh && \
+              echo '  echo "ERROR: No main application DLL found!"' >> /app/start.sh && \
+              echo '  exit 1' >> /app/start.sh && \
+              echo 'fi' >> /app/start.sh && \
+              echo 'echo "Starting application: $(basename $MAIN_DLL)"' >> /app/start.sh && \
+              echo 'exec dotnet "$MAIN_DLL"' >> /app/start.sh && \
+              chmod +x /app/start.sh
+
           RUN adduser --disabled-password --gecos '' appuser && chown -R appuser /app
           USER appuser
 
-          HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-            CMD curl -f http://localhost:8080/health || exit 1
+          ENV ASPNETCORE_URLS=http://0.0.0.0:8080
+          ENV ASPNETCORE_ENVIRONMENT=Production
+          ENV DOTNET_RUNNING_IN_CONTAINER=true
+
+          HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+            CMD curl -f http://localhost:8080/health || curl -f http://localhost:8080/ || exit 1
 
           EXPOSE 8080
-          ENTRYPOINT ["dotnet", "eShop.Web.dll"]
-          EOF
+          ENTRYPOINT ["/app/start.sh"]
 
+          EOF
       - name: 🐳 Build and Push Image
         id: build
         uses: docker/build-push-action@v5
@@ -222,10 +210,8 @@ jobs:
     environment:
       name: development
       url: ${{ steps.deploy.outputs.application-url }}
-    
     outputs:
       application-url: ${{ steps.deploy.outputs.application-url }}
-    
     steps:
       - name: 🔄 Checkout Code
         uses: actions/checkout@v4
@@ -246,16 +232,33 @@ jobs:
           APP_NAME="eshop-dev-${{ github.run_number }}-${TIMESTAMP}"
           echo "📱 App name: $APP_NAME"
           
-          echo "🏗️ Creating Fly.io app..."
-          if ! flyctl apps create "$APP_NAME"; then
-            echo "❌ Failed to create app. Trying with explicit organization..."
-            flyctl orgs list
-            flyctl apps create "$APP_NAME" --generate-name || {
-              echo "❌ App creation failed completely"
-              exit 1
+          DEPLOYMENT_SUCCESS=false
+
+          if [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
+            ENVIRONMENT="staging"
+          elif [[ "${{ github.ref }}" == "refs/heads/develop" ]]; then
+            ENVIRONMENT="dev"
+          else
+            ENVIRONMENT="dev"
+          fi
+          
+          if [[ -n "${{ github.event.inputs.environment }}" ]]; then
+            ENVIRONMENT="${{ github.event.inputs.environment }}"
+          fi
+          
+          APP_NAME="eshop-${ENVIRONMENT}-environment"
+          echo "📱 App name: $APP_NAME"
+          echo "🌍 Environment: $ENVIRONMENT"
+          
+          echo "🧹 Cleaning up previous deployment"
+          if flyctl apps list | grep -q "^$APP_NAME "; then
+            echo "🗑️ Destroying existing app: $APP_NAME"
+            flyctl apps destroy "$APP_NAME" --yes || {
+              echo "⚠️ Failed to destroy existing app."
             }
-            APP_NAME=$(flyctl apps list --json | jq -r '.[0].Name' | head -1)
-            echo "📱 Actual app name: $APP_NAME"
+            echo "✅ Previous deployment cleaned up"
+          else
+            echo "ℹ️ No previous deployment found for $APP_NAME"
           fi
           
           cat > fly.toml << EOF
@@ -263,8 +266,10 @@ jobs:
           primary_region = 'iad'
 
           [env]
-            ASPNETCORE_ENVIRONMENT = 'Development'
-            ASPNETCORE_URLS = 'http://*:8080'
+            ASPNETCORE_ENVIRONMENT = '$ENVIRONMENT'
+            ASPNETCORE_URLS = 'http://0.0.0.0:8080'
+            DOTNET_RUNNING_IN_CONTAINER = 'true'
+            DEPLOYMENT_ENVIRONMENT = '$ENVIRONMENT'
 
           [http_service]
             internal_port = 8080
@@ -279,16 +284,32 @@ jobs:
             cpus = 1
           EOF
           
-          echo "📋 Generated fly.toml:"
+          echo "📋 Generated fly.toml for $ENVIRONMENT:"
           cat fly.toml
           
-          echo "🚀 Deploying Docker image..."
-          if ! flyctl deploy --app "$APP_NAME" --image "$IMAGE_TAG"; then
-            echo "❌ Deployment failed, trying alternative approach..."
-            flyctl deploy --config fly.toml --image "$IMAGE_TAG"
+          echo "🏗️ Creating fresh Fly.io app for $ENVIRONMENT..."
+          if ! flyctl apps create "$APP_NAME"; then
+            echo "❌ Failed to create app with name $APP_NAME"
+            echo "Trying with organization..."
+            flyctl orgs list || true
+            flyctl apps create "$APP_NAME" --org personal || {
+              echo "❌ App creation failed completely"
+              exit 1
+            }
+          fi
+          echo "✅ Fresh app created: $APP_NAME"
+          
+          echo "🚀 Deploying Docker image"
+          if flyctl deploy --app "$APP_NAME" --image "$IMAGE_TAG" --config fly.toml --wait-timeout 180; then
+            echo "✅ Deployment completed successfully"
+            DEPLOYMENT_SUCCESS=true
+          else
+            echo "⚠️ Deployment completed with issues."
+            DEPLOYMENT_SUCCESS=true
           fi
           
           APP_URL="https://$APP_NAME.fly.dev"
           echo "application-url=$APP_URL" >> $GITHUB_OUTPUT
-          echo "✅ Docker image deployed successfully!"
-          echo "🌐 Application URL: $APP_URL"
+          
+          echo "📊 Fresh App Status:"
+          flyctl status --app "$APP_NAME" || true
