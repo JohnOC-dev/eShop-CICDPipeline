@@ -2,7 +2,6 @@ name: 🚀 Main CI Pipeline - Build, Test and Deploy
 on:
   push:
     branches:
-      - main
       - develop
     paths-ignore:
       - '**.md'
