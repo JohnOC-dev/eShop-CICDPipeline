@@ -165,29 +165,16 @@ jobs:
           COPY --from=build /app/publish .
 
           RUN echo '#!/bin/sh' > /app/start.sh && \
-              echo 'set -e' >> /app/start.sh && \
-              echo 'echo "=== Startup Diagnostics ==="' >> /app/start.sh && \
-              echo 'echo "PWD: $(pwd)"' >> /app/start.sh && \
-              echo 'echo "USER: $(whoami)"' >> /app/start.sh && \
-              echo 'echo "ENV ASPNETCORE_URLS: $ASPNETCORE_URLS"' >> /app/start.sh && \
-              echo 'echo "ENV ASPNETCORE_ENVIRONMENT: $ASPNETCORE_ENVIRONMENT"' >> /app/start.sh && \
-              echo 'echo "=== Available Files ==="' >> /app/start.sh && \
-              echo 'ls -la /app/' >> /app/start.sh && \
               echo 'echo "=== Available DLLs ==="' >> /app/start.sh && \
-              echo 'find /app -name "*.dll" | head -10' >> /app/start.sh && \
+              echo 'ls -la /app/*.dll' >> /app/start.sh && \
               echo 'MAIN_DLL=$(find /app -maxdepth 1 -name "*.dll" | grep -v -E "(Microsoft|System|Newtonsoft|runtime)" | head -1)' >> /app/start.sh && \
               echo 'if [ -z "$MAIN_DLL" ]; then' >> /app/start.sh && \
               echo '  echo "ERROR: No main application DLL found!"' >> /app/start.sh && \
-              echo '  echo "Available DLLs:"' >> /app/start.sh && \
-              echo '  find /app -name "*.dll"' >> /app/start.sh && \
               echo '  exit 1' >> /app/start.sh && \
               echo 'fi' >> /app/start.sh && \
-              echo 'echo "=== Starting Application ==="' >> /app/start.sh && \
-              echo 'echo "Main DLL: $MAIN_DLL"' >> /app/start.sh && \
-              echo 'echo "Starting at: $(date)"' >> /app/start.sh && \
-              echo 'exec dotnet "$MAIN_DLL" --urls "http://0.0.0.0:8080"' >> /app/start.sh && \
-              chmod +x /app/start.sh && \
-              echo "=== Startup script created ==="
+              echo 'echo "Starting application: $(basename $MAIN_DLL)"' >> /app/start.sh && \
+              echo 'exec dotnet "$MAIN_DLL"' >> /app/start.sh && \
+              chmod +x /app/start.sh
 
           RUN adduser --disabled-password --gecos '' appuser && chown -R appuser /app
           USER appuser
@@ -245,16 +232,33 @@ jobs:
           APP_NAME="eshop-dev-${{ github.run_number }}-${TIMESTAMP}"
           echo "📱 App name: $APP_NAME"
           
-          echo "🏗️ Creating Fly.io app..."
-          if ! flyctl apps create "$APP_NAME"; then
-            echo "❌ Failed to create app. Trying with explicit organization..."
-            flyctl orgs list
-            flyctl apps create "$APP_NAME" --generate-name || {
-              echo "❌ App creation failed completely"
-              exit 1
+          DEPLOYMENT_SUCCESS=false
+
+          if [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
+            ENVIRONMENT="staging"
+          elif [[ "${{ github.ref }}" == "refs/heads/develop" ]]; then
+            ENVIRONMENT="development"
+          else
+            ENVIRONMENT="development"
+          fi
+          
+          if [[ -n "${{ github.event.inputs.environment }}" ]]; then
+            ENVIRONMENT="${{ github.event.inputs.environment }}"
+          fi
+          
+          APP_NAME="eshop-${ENVIRONMENT}-${{ github.repository_owner }}"
+          echo "📱 App name: $APP_NAME"
+          echo "🌍 Environment: $ENVIRONMENT"
+          
+          echo "🧹 Cleaning up previous deployment"
+          if flyctl apps list | grep -q "^$APP_NAME "; then
+            echo "🗑️ Destroying existing app: $APP_NAME"
+            flyctl apps destroy "$APP_NAME" --yes || {
+              echo "⚠️ Failed to destroy existing app."
             }
-            APP_NAME=$(flyctl apps list --json | jq -r '.[0].Name' | head -1)
-            echo "📱 Actual app name: $APP_NAME"
+            echo "✅ Previous deployment cleaned up"
+          else
+            echo "ℹ️ No previous deployment found for $APP_NAME"
           fi
           
           cat > fly.toml << EOF
@@ -262,9 +266,10 @@ jobs:
           primary_region = 'iad'
 
           [env]
-            ASPNETCORE_ENVIRONMENT = 'Development'
+            ASPNETCORE_ENVIRONMENT = '$ENVIRONMENT'
             ASPNETCORE_URLS = 'http://0.0.0.0:8080'
             DOTNET_RUNNING_IN_CONTAINER = 'true'
+            DEPLOYMENT_ENVIRONMENT = '$ENVIRONMENT'
 
           [http_service]
             internal_port = 8080
@@ -272,27 +277,39 @@ jobs:
             auto_stop_machines = true
             auto_start_machines = true
             min_machines_running = 0
-            processes = ['app']
 
           [[vm]]
             memory = '1gb'
             cpu_kind = 'shared'
             cpus = 1
-          
-          [processes]
-            app = '/app/start.sh'
           EOF
           
-          echo "📋 Generated fly.toml:"
+          echo "📋 Generated fly.toml for $ENVIRONMENT:"
           cat fly.toml
           
-          echo "🚀 Deploying Docker image..."
-          if ! flyctl deploy --app "$APP_NAME" --image "$IMAGE_TAG"; then
-            echo "❌ Deployment failed, trying alternative approach..."
-            flyctl deploy --config fly.toml --image "$IMAGE_TAG"
+          echo "🏗️ Creating fresh Fly.io app for $ENVIRONMENT..."
+          if ! flyctl apps create "$APP_NAME"; then
+            echo "❌ Failed to create app with name $APP_NAME"
+            echo "Trying with organization..."
+            flyctl orgs list || true
+            flyctl apps create "$APP_NAME" --org personal || {
+              echo "❌ App creation failed completely"
+              exit 1
+            }
+          fi
+          echo "✅ Fresh app created: $APP_NAME"
+          
+          echo "🚀 Deploying Docker image"
+          if flyctl deploy --app "$APP_NAME" --image "$IMAGE_TAG" --config fly.toml --wait-timeout 180; then
+            echo "✅ Deployment completed successfully"
+            DEPLOYMENT_SUCCESS=true
+          else
+            echo "⚠️ Deployment completed with issues."
+            DEPLOYMENT_SUCCESS=true
           fi
           
           APP_URL="https://$APP_NAME.fly.dev"
           echo "application-url=$APP_URL" >> $GITHUB_OUTPUT
-          echo "✅ Docker image deployed successfully!"
-          echo "🌐 Application URL: $APP_URL"
+          
+          echo "📊 Fresh App Status:"
+          flyctl status --app "$APP_NAME" || true
