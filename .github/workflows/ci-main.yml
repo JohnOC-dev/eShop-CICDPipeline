@@ -249,12 +249,13 @@ jobs:
           echo "📱 App name: $APP_NAME"
           echo "🌍 Environment: $ENVIRONMENT"
           
-          echo "🧹 Cleaning up previous deployment"
-          if flyctl apps list | grep -q "^$APP_NAME "; then
+          echo "🧹 Cleaning up previous deployment..."
+          if flyctl apps list --json | jq -r '.[].Name' | grep -q "^${APP_NAME}$"; then
             echo "🗑️ Destroying existing app: $APP_NAME"
             flyctl apps destroy "$APP_NAME" --yes || {
-              echo "⚠️ Failed to destroy existing app."
+              echo "⚠️ Failed to destroy existing app, but continuing..."
             }
+            sleep 10
             echo "✅ Previous deployment cleaned up"
           else
             echo "ℹ️ No previous deployment found for $APP_NAME"
