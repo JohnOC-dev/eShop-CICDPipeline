@@ -246,7 +246,7 @@ jobs:
             ENVIRONMENT="${{ github.event.inputs.environment }}"
           fi
           
-          APP_NAME="eshop-${ENVIRONMENT}-assignment"
+          APP_NAME="eshop-${ENVIRONMENT}-environment"
           echo "📱 App name: $APP_NAME"
           echo "🌍 Environment: $ENVIRONMENT"
           
