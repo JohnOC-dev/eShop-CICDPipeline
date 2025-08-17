@@ -30,7 +30,7 @@ env:
   IMAGE_NAME: 'eshop'
   AZURE_RESOURCE_GROUP: 'rg-eshop-devops'
   AZURE_LOCATION: 'westeurope'
-  
+
 permissions:
   contents: read
   packages: write
@@ -250,7 +250,8 @@ jobs:
 
           [env]
             ASPNETCORE_ENVIRONMENT = 'Development'
-            ASPNETCORE_URLS = 'http://*:8080'
+            ASPNETCORE_URLS = 'http://0.0.0.0:8080'
+            DOTNET_RUNNING_IN_CONTAINER = 'true'
 
           [http_service]
             internal_port = 8080
@@ -258,11 +259,15 @@ jobs:
             auto_stop_machines = true
             auto_start_machines = true
             min_machines_running = 0
+            processes = ['app']
 
           [[vm]]
             memory = '1gb'
             cpu_kind = 'shared'
             cpus = 1
+          
+          [processes]
+            app = '/app/start.sh'
           EOF
           
           echo "📋 Generated fly.toml:"
