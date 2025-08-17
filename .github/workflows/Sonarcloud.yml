@@ -82,6 +82,8 @@ jobs:
             --results-directory TestResults/ \
             --collect:"XPlat Code Coverage" \
             --settings coverage.runsettings
+
+            find TestResults -name "*.cobertura.xml" -exec cp {} coverage.xml \; || echo "⚠️ No coverage file found"
                     
           ./.sonar/scanner/dotnet-sonarscanner end /d:sonar.token="${{ secrets.SONAR_TOKEN }}"
       - name: 💬 Comment SonarCloud Results
