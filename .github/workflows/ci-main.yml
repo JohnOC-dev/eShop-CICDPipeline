@@ -249,11 +249,11 @@ jobs:
           echo "📱 App name: $APP_NAME"
           echo "🌍 Environment: $ENVIRONMENT"
           
-          echo "🧹 Cleaning up previous deployment..."
+          echo "🧹 Cleaning up previous deployment"
           if flyctl apps list --json | jq -r '.[].Name' | grep -q "^${APP_NAME}$"; then
             echo "🗑️ Destroying existing app: $APP_NAME"
             flyctl apps destroy "$APP_NAME" --yes || {
-              echo "⚠️ Failed to destroy existing app, but continuing..."
+              echo "⚠️ Failed to destroy existing app"
             }
             sleep 10
             echo "✅ Previous deployment cleaned up"
@@ -287,10 +287,10 @@ jobs:
           echo "📋 Generated fly.toml for $ENVIRONMENT:"
           cat fly.toml
           
-          echo "🏗️ Creating fresh Fly.io app for $ENVIRONMENT..."
+          echo "🏗️ Creating fresh Fly.io app for $ENVIRONMENT"
           if ! flyctl apps create "$APP_NAME"; then
             echo "❌ Failed to create app with name $APP_NAME"
-            echo "Trying with organization..."
+            echo "Trying with organization"
             flyctl orgs list || true
             flyctl apps create "$APP_NAME" --org personal || {
               echo "❌ App creation failed completely"
