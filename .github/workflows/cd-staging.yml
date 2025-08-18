@@ -161,9 +161,15 @@ jobs:
           
           APP_NAME="eshop-staging-environment"
           
-          if flyctl apps list | grep -q "^$APP_NAME "; then
-            echo "🗑️ Cleaning up previous staging deployment..."
-            flyctl apps destroy "$APP_NAME" --yes || echo "⚠️ Cleanup failed but continuing..."
+          if flyctl apps list --json | jq -r '.[].Name' | grep -q "^${APP_NAME}$"; then
+            echo "🗑️ Destroying existing app: $APP_NAME"
+            flyctl apps destroy "$APP_NAME" --yes || {
+              echo "⚠️ Failed to destroy existing app"
+            }
+            sleep 10
+            echo "✅ Previous deployment cleaned up"
+          else
+            echo "ℹ️ No previous deployment found for $APP_NAME"
           fi
           
           cat > fly.toml << EOF
@@ -187,7 +193,7 @@ jobs:
             cpus = 1
           EOF
           
-          echo "🏗️ Creating staging app..."
+          echo "🏗️ Creating staging app"
           flyctl apps create "$APP_NAME" || flyctl apps create "$APP_NAME" --org personal || {
             echo "❌ Failed to create staging app"
             exit 1
